@@ -1,0 +1,15 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: caddy-gateway
+  namespace: {{ include "caddy-gateway.namespace" . }}
+  labels:
+    {{- include "caddy-gateway.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "caddy-gateway.serviceAccountName" . }}
+    namespace: {{ include "caddy-gateway.namespace" . }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: caddy-gateway
