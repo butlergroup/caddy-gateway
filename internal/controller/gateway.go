@@ -296,6 +296,8 @@ func (r *GatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		Services: serviceList.Items,
 
 		Client: r.Client,
+
+		WAF: wafFromGateway(original),
 	}
 	b, err := i.Config()
 	if err != nil {
@@ -809,4 +811,20 @@ func (r *GatewayReconciler) filterUDPRoutesByGateway(ctx context.Context, gw *ga
 
 func (r *GatewayReconciler) usedInGateway(obj client.Object) bool {
 	return len(getGatewaysForSecret(context.Background(), r.Client, obj)) > 0
+}
+
+// wafAnnotation enables the Coraza WAF on every HTTP route of a Gateway.
+const wafAnnotation = "gateway.caddyserver.com/waf"
+
+// wafFromGateway returns the WAF config when the Gateway opts in through the
+// annotation. The data plane image must be built with coraza-caddy, otherwise
+// loading the config fails and the Caddy instance keeps the previous config.
+func wafFromGateway(gw *gatewayv1.Gateway) *caddy.WAF {
+	if gw == nil {
+		return nil
+	}
+	if v, ok := gw.Annotations[wafAnnotation]; !ok || v == "false" {
+		return nil
+	}
+	return caddy.NewWAF()
 }

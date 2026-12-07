@@ -44,6 +44,12 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 		matchers := []caddyhttp.Match{}
 		handlers := []caddyhttp.Handler{}
 
+		// The WAF has to run before anything that touches the request, so it
+		// goes first in the chain for every route of this listener.
+		if i.WAF != nil {
+			handlers = append(handlers, i.WAF)
+		}
+
 		// Match hostnames if any are specified.
 		if len(hr.Spec.Hostnames) > 0 {
 			// TODO: validate hostnames against listener hostnames, including
