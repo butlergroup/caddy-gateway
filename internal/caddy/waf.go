@@ -37,7 +37,16 @@ func NewWAF() *WAF {
 	return &WAF{
 		Handler:      "waf",
 		LoadOWASPCRS: true,
-		Directives: "Include @coraza.conf-recommended\n" +
+		// The bypass rules have to be declared before the CRS is loaded: they
+		// run in phase 1 and switch the engine off for the rest of the
+		// transaction. Without them Coraza buffers the response, which breaks
+		// every upgraded connection (the 101 never reaches the client) and
+		// streaming gRPC (the client times out waiting for the trailer).
+		Directives: "SecRule REQUEST_HEADERS:Upgrade \"@rx (?i)websocket\" " +
+			"\"id:9000001,phase:1,pass,nolog,ctl:ruleEngine=Off\"\n" +
+			"SecRule REQUEST_HEADERS:Content-Type \"@rx ^application/grpc\" " +
+			"\"id:9000002,phase:1,pass,nolog,ctl:ruleEngine=Off\"\n" +
+			"Include @coraza.conf-recommended\n" +
 			"Include @crs-setup.conf.example\n" +
 			"Include @owasp_crs/*.conf\n" +
 			"SecRuleEngine On",
