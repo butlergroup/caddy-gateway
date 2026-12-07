@@ -508,15 +508,31 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 }
 
 func getHeaderReplacements(add, set []gatewayv1.HTTPHeader, remove []string) *headers.HeaderOps {
+	// Add and Set are http.Header maps: writing a zero-value struct panics with
+	// "assignment to entry in nil map" on the first header, which took the whole
+	// Gateway reconciler down and blocked every other route on the gateway.
 	ops := &headers.HeaderOps{
+		Add:    http.Header{},
+		Set:    http.Header{},
 		Delete: remove,
 	}
 	for _, h := range add {
+		// HeaderModifier "add" appends, keeping any value already present.
 		ops.Add.Add(string(h.Name), h.Value)
 	}
+	// "set" replaces existing values, but must keep every value declared for the
+	// same header name in the route, so group them first.
+	setValues := make(map[string][]string, len(set))
+	setOrder := make([]string, 0, len(set))
 	for _, h := range set {
-		// TODO: opts.Set.Add or opts.Set.Set?
-		ops.Set.Add(string(h.Name), h.Value)
+		name := string(h.Name)
+		if _, seen := setValues[name]; !seen {
+			setOrder = append(setOrder, name)
+		}
+		setValues[name] = append(setValues[name], h.Value)
+	}
+	for _, name := range setOrder {
+		ops.Set[name] = setValues[name]
 	}
 	return ops
 }
