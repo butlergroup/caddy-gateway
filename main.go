@@ -304,10 +304,10 @@ func checkCRDs(ctx context.Context, cs *clientset.Clientset, log logr.Logger) (*
 	}
 	filteredCRDs = slices.Clip(filteredCRDs)
 
-	presentGVKs := make([]schema.GroupVersionKind, len(filteredCRDs))
+	presentGVKs := make([]schema.GroupVersionKind, 0, len(filteredCRDs))
 	gatewayVersions := make(map[string][]string)
 	gatewayChannels := make(map[string][]string)
-	for i, crd := range filteredCRDs {
+	for _, crd := range filteredCRDs {
 		ver, ok := crd.Annotations["gateway.networking.k8s.io/bundle-version"]
 		if !ok {
 			// TODO: what?
@@ -330,11 +330,20 @@ func checkCRDs(ctx context.Context, cs *clientset.Clientset, log logr.Logger) (*
 			gatewayChannels[channel] = append(gatewayChannels[channel], crd.Spec.Names.Kind)
 		}
 
-		presentGVKs[i] = schema.GroupVersionKind{
-			Group: crd.Spec.Group,
-			// TODO: we should probably use a type with a list of versions
-			Version: crd.Spec.Versions[0].Name,
-			Kind:    crd.Spec.Names.Kind,
+		// A CRD may serve more than one version (e.g. ReferenceGrant serves v1beta1 and
+		// v1). Recording every served version keeps this check independent of the order
+		// inside the CRD, which changes as Gateway API promotes types to a new stable
+		// version — matching only Versions[0] made the controller refuse to start on
+		// any recent Gateway API bundle.
+		for _, version := range crd.Spec.Versions {
+			if !version.Served {
+				continue
+			}
+			presentGVKs = append(presentGVKs, schema.GroupVersionKind{
+				Group:   crd.Spec.Group,
+				Version: version.Name,
+				Kind:    crd.Spec.Names.Kind,
+			})
 		}
 	}
 	var version string
