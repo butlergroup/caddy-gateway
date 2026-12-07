@@ -1,0 +1,68 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "caddy-gateway.clusterRoleName" . }}
+  labels:
+    {{- include "caddy-gateway.labels" . | nindent 4 }}
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - configmaps
+      - endpoints
+      - namespaces
+      - secrets
+      - services
+    verbs: ["get", "list", "watch"]
+  # Needed by checkCRDs(): the controller lists the Gateway API CRDs on startup
+  # to decide which route types it can reconcile.
+  - apiGroups:
+      - apiextensions.k8s.io
+    resources:
+      - customresourcedefinitions
+    verbs: ["get", "list", "watch"]
+  # Endpoints are watched through EndpointSlice, not the legacy Endpoints object.
+  - apiGroups:
+      - discovery.k8s.io
+    resources:
+      - endpointslices
+    verbs: ["get", "list", "watch"]
+  - apiGroups:
+      - gateway.networking.k8s.io
+    resources:
+      - backendtlspolicies
+      - gatewayclasses
+      - gateways
+      - grpcroutes
+      - httproutes
+      - referencegrants
+      - tcproutes
+      - tlsroutes
+      - udproutes
+    verbs: ["get", "list", "watch"]
+  - apiGroups:
+      - gateway.networking.k8s.io
+    resources:
+      - backendtlspolicies/finalizers
+      - gatewayclasses/finalizers
+      - gateways/finalizers
+      - grpcroutes/finalizers
+      - httproutes/finalizers
+      - referencegrants/finalizers
+      - tcproutes/finalizers
+      - tlsroutes/finalizers
+      - udproutes/finalizers
+    verbs: ["update"]
+  - apiGroups:
+      - gateway.networking.k8s.io
+    resources:
+      - backendtlspolicies/status
+      - gatewayclasses/status
+      - gateways/status
+      - grpcroutes/status
+      - httproutes/status
+      - referencegrants/status
+      - tcproutes/status
+      - tlsroutes/status
+      - udproutes/status
+    verbs: ["patch", "update"]
