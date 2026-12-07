@@ -31,24 +31,57 @@ type WAF struct {
 
 func (WAF) IAmAHandler() {}
 
+// WAFOptions tunes the generated Coraza configuration.
+type WAFOptions struct {
+	// EngineMode is the ModSecurity engine mode: On, DetectionOnly or Off.
+	// Empty means On.
+	EngineMode string
+	// ExtraDirectives is appended after the CRS, in the same SecLang config, so
+	// it can add rules or override existing ones by id
+	// (`SecRuleRemoveById 942100`).
+	ExtraDirectives string
+	// DisableCRS skips the OWASP Core Rule Set and keeps only the recommended
+	// Coraza configuration plus ExtraDirectives.
+	DisableCRS bool
+}
+
 // NewWAF returns the OWASP Core Rule Set in blocking mode, loaded from the
 // binary. No rule files have to be mounted into the data plane.
 func NewWAF() *WAF {
+	return NewWAFWithOptions(WAFOptions{})
+}
+
+// NewWAFWithOptions returns the Coraza configuration described by opts.
+func NewWAFWithOptions(opts WAFOptions) *WAF {
+	mode := opts.EngineMode
+	if mode == "" {
+		mode = "On"
+	}
+
+	// The flow-control rules have to be declared before the CRS is loaded: they
+	// run in phase 1 and keep the middleware out of long-lived connections,
+	// which Coraza would otherwise buffer (an upgrade never reaches the client
+	// and gRPC clients time out waiting for the trailer).
+	directives := "SecRule REQUEST_HEADERS:Upgrade \"@rx (?i)websocket\" " +
+		"\"id:9000001,phase:1,pass,nolog,ctl:ruleEngine=Off\"\n" +
+		"SecRule REQUEST_HEADERS:Content-Type \"@rx ^application/grpc\" " +
+		"\"id:9000002,phase:1,pass,nolog,ctl:ruleEngine=Off\"\n" +
+		"Include @coraza.conf-recommended\n"
+
+	if !opts.DisableCRS {
+		directives += "Include @crs-setup.conf.example\n" +
+			"Include @owasp_crs/*.conf\n"
+	}
+
+	if opts.ExtraDirectives != "" {
+		directives += opts.ExtraDirectives + "\n"
+	}
+
+	directives += "SecRuleEngine " + mode
+
 	return &WAF{
 		Handler:      "waf",
-		LoadOWASPCRS: true,
-		// The bypass rules have to be declared before the CRS is loaded: they
-		// run in phase 1 and switch the engine off for the rest of the
-		// transaction. Without them Coraza buffers the response, which breaks
-		// every upgraded connection (the 101 never reaches the client) and
-		// streaming gRPC (the client times out waiting for the trailer).
-		Directives: "SecRule REQUEST_HEADERS:Upgrade \"@rx (?i)websocket\" " +
-			"\"id:9000001,phase:1,pass,nolog,ctl:ruleEngine=Off\"\n" +
-			"SecRule REQUEST_HEADERS:Content-Type \"@rx ^application/grpc\" " +
-			"\"id:9000002,phase:1,pass,nolog,ctl:ruleEngine=Off\"\n" +
-			"Include @coraza.conf-recommended\n" +
-			"Include @crs-setup.conf.example\n" +
-			"Include @owasp_crs/*.conf\n" +
-			"SecRuleEngine On",
+		LoadOWASPCRS: !opts.DisableCRS,
+		Directives:   directives,
 	}
 }

@@ -33,6 +33,7 @@ import (
 
 	//+kubebuilder:scaffold:imports
 
+	apiv1alpha1 "github.com/butlergroup/caddy-gateway/api/v1alpha1"
 	"github.com/butlergroup/caddy-gateway/internal/controller"
 	"github.com/go-logr/logr"
 )
@@ -46,6 +47,7 @@ func init() {
 	utilruntime.Must(apiextensionsv1.AddToScheme(scheme))
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 
+	utilruntime.Must(apiv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(gatewayv1.Install(scheme))
 	utilruntime.Must(gatewayv1alpha2.Install(scheme))
 	utilruntime.Must(gatewayv1alpha3.Install(scheme))

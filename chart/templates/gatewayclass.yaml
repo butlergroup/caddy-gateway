@@ -7,4 +7,11 @@ metadata:
     {{- include "caddy-gateway.labels" . | nindent 4 }}
 spec:
   controllerName: {{ .Values.gatewayClass.controllerName }}
+  {{- if .Values.waf.enabled }}
+  parametersRef:
+    group: caddyserver.com
+    kind: WAFConfig
+    name: {{ .Values.waf.name }}
+    namespace: {{ include "caddy-gateway.namespace" . }}
+  {{- end }}
 {{- end }}

@@ -43,6 +43,28 @@ gatewayClass:
   name: caddy
   controllerName: caddyserver.com/gateway-controller
 
+# Coraza WAF.
+#
+# The rules and the middleware live inside the data plane binary, so the Caddy
+# deployment that talks to this controller has to be built with
+# github.com/corazawaf/coraza-caddy/v2 (see the chart README). This block only
+# creates the WAFConfig referenced by the GatewayClass; the controller then
+# prepends the "waf" handler to every HTTP route of the Gateways using it.
+waf:
+  enabled: false
+  # Name of the WAFConfig object, created in the release namespace.
+  name: default
+  # On blocks, DetectionOnly logs, Off keeps the handler idle. Quoted on
+  # purpose: bare On/Off are read as booleans by YAML 1.1.
+  engineMode: "On"
+  # Appended after the OWASP Core Rule Set, e.g.
+  #   extraDirectives: |
+  #     SecRuleRemoveById 942100
+  extraDirectives: ""
+  # Skip the OWASP Core Rule Set and keep only the recommended Coraza config
+  # plus extraDirectives.
+  disableCRS: false
+
 leaderElection:
   enabled: true
   # Lease used for controller-runtime leader election. Keep this in sync with

@@ -21,6 +21,12 @@ rules:
     resources:
       - customresourcedefinitions
     verbs: ["get", "list", "watch"]
+  # GatewayClass.spec.parametersRef may point at a WAFConfig.
+  - apiGroups:
+      - caddyserver.com
+    resources:
+      - wafconfigs
+    verbs: ["get", "list", "watch"]
   # Endpoints are watched through EndpointSlice, not the legacy Endpoints object.
   - apiGroups:
       - discovery.k8s.io
