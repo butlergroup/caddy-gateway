@@ -95,6 +95,9 @@
           settings.global.excludes = [
             ".editorconfig"
             "LICENSE"
+            # Helm templates are Go templates, not YAML: yamlfmt refuses to parse
+            # the {{ }} blocks and fails the whole flake check.
+            "chart/templates/**"
           ];
         };
       };
