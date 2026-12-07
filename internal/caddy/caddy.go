@@ -62,6 +62,42 @@ type Input struct {
 	loadPems      []caddytls.CertKeyPEMPair
 }
 
+// grantAllows reports whether a ReferenceGrant stored in targetNamespace lets a
+// route described by `from` reach the object described by `to`. Cross-namespace
+// backend references are only valid when such a grant exists.
+func (i *Input) grantAllows(from gatewayv1beta1.ReferenceGrantFrom, to gatewayv1beta1.ReferenceGrantTo, targetNamespace string) bool {
+	for _, grant := range i.Grants {
+		if grant.Namespace != targetNamespace {
+			continue
+		}
+
+		fromAllowed := false
+		for _, f := range grant.Spec.From {
+			if f.Group != from.Group || f.Kind != from.Kind || f.Namespace != from.Namespace {
+				continue
+			}
+			fromAllowed = true
+			break
+		}
+		if !fromAllowed {
+			continue
+		}
+
+		for _, t := range grant.Spec.To {
+			if t.Group != to.Group || t.Kind != to.Kind {
+				continue
+			}
+			// `to.name` is optional: when it is absent the grant covers every
+			// object of that kind in the namespace.
+			if t.Name != nil && to.Name != nil && *t.Name != *to.Name {
+				continue
+			}
+			return true
+		}
+	}
+	return false
+}
+
 // Config generates a JSON config for use with a Caddy server.
 func (i *Input) Config() ([]byte, error) {
 	i.httpServers = map[string]*caddyhttp.Server{}
