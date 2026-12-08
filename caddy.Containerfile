@@ -31,3 +31,10 @@ RUN set -eux; \
 FROM docker.io/library/caddy:${CADDY_VERSION}@${CADDY_HASH}
 
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy
+
+# A imagem oficial do Caddy define a linha de comando só em CMD (shell form), sem
+# ENTRYPOINT. Qualquer `args:` no Pod (o exemplo usa `args: ["run"]`) substitui o CMD
+# inteiro e o container morre com `exec: "run": executable file not found in $PATH`.
+# Fixar ENTRYPOINT + CMD exec-form deixa a imagem compatível com o exemplo.
+ENTRYPOINT ["/usr/bin/caddy"]
+CMD ["run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
