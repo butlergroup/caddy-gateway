@@ -72,6 +72,12 @@ jobs:
           go test -race -covermode atomic -coverprofile=covprofile $(go list ./... | grep -v /e2e)
 
       - name: Send coverage
+        # Every matrix job shares one GITHUB_RUN_ID, so all three upload to the
+        # same Coveralls build and the first to finish closes it: the rest die
+        # with "Can't add a job to a build that is already closed" (422). Only
+        # ubuntu-latest reports coverage — the race is gone and nothing changes
+        # in what is measured.
+        if: matrix.os == 'ubuntu-latest'
         env:
           COVERALLS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: goveralls -coverprofile=covprofile -service=github
