@@ -79,7 +79,9 @@ jobs:
   finish-coverage:
     name: Finish coverage
     needs: test
-    if: needs.test.result == 'success'
+    # Close the Coveralls build whenever at least one matrix job uploaded
+    # coverage; a cancelled macOS runner must not leave the build hanging open.
+    if: needs.test.result != 'failure'
     runs-on: ubuntu-latest
     permissions:
       contents: read
