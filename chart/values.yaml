@@ -12,7 +12,7 @@ image:
   # Empty means "use .Chart.AppVersion". Note that the public registry only
   # carries tags up to v0.2.12 plus `latest`; the versioned images used by the
   # upstream project live in a private ACR (containerbutler.azurecr.io).
-  tag: "v0.2.78"
+  tag: "v0.2.79"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
