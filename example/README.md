@@ -62,7 +62,6 @@ and on `discovery.k8s.io/endpointslices`. Both rules are included in the manifes
 In the future, more examples and options for handling the issuance and verification of mTLS
 certificates between the Gateway and Caddy will be provided.
 
-
 ## Configuring TLS
 
 This step is used to configure TLS for HTTPRoute and TLSRoute resources. These certificates will be
