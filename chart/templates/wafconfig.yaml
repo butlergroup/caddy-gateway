@@ -1,0 +1,19 @@
+{{- if .Values.waf.enabled }}
+apiVersion: caddyserver.com/v1alpha1
+kind: WAFConfig
+metadata:
+  name: {{ .Values.waf.name }}
+  namespace: {{ include "caddy-gateway.namespace" . }}
+  labels:
+    {{- include "caddy-gateway.labels" . | nindent 4 }}
+spec:
+  enabled: true
+  engineMode: {{ .Values.waf.engineMode | quote }}
+  {{- if .Values.waf.disableCRS }}
+  disableCRS: true
+  {{- end }}
+  {{- with .Values.waf.extraDirectives }}
+  extraDirectives: |
+    {{- . | nindent 4 }}
+  {{- end }}
+{{- end }}

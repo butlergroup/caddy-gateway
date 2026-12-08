@@ -16,6 +16,7 @@ import (
 	"os"
 	"sync"
 
+	apiv1alpha1 "github.com/butlergroup/caddy-gateway/api/v1alpha1"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/matthewpi/certwatcher"
@@ -43,6 +44,7 @@ import (
 	"github.com/butlergroup/caddy-gateway/internal/caddy"
 )
 
+// +kubebuilder:rbac:groups=caddyserver.com,resources=wafconfigs,verbs=get;list;watch
 // +kubebuilder:rbac:groups=discovery.k8s.io,resources=endpointslices,verbs=get;list;watch
 // +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=backendtlspolicies,verbs=get;list;watch
 // +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=gateways,verbs=get;list;watch
@@ -98,6 +100,10 @@ func (r *GatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			&gatewayv1.GatewayClass{},
 			r.enqueueRequestForOwningGatewayClass(),
 			ctrlPredicate,
+		).
+		Watches(
+			&apiv1alpha1.WAFConfig{},
+			r.enqueueRequestForWAFConfig(),
 		).
 		Watches(
 			&gatewayv1.GRPCRoute{},
@@ -193,10 +199,11 @@ func (r *GatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			message = "Unable to get GatewayClass"
 		}
 		meta.SetStatusCondition(&gw.Status.Conditions, metav1.Condition{
-			Type:    string(gatewayv1.GatewayConditionAccepted),
-			Status:  metav1.ConditionFalse,
-			Reason:  string(gatewayv1.GatewayReasonInvalid),
-			Message: message,
+			ObservedGeneration: gw.Generation,
+			Type:               string(gatewayv1.GatewayConditionAccepted),
+			Status:             metav1.ConditionFalse,
+			Reason:             string(gatewayv1.GatewayReasonInvalid),
+			Message:            message,
 		})
 		return r.handleReconcileErrorWithStatus(ctx, err, original, gw)
 	}
@@ -266,10 +273,11 @@ func (r *GatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 
 	// TODO: https://github.com/cilium/cilium/blob/main/operator/pkg/gateway-api/gateway_reconcile.go#L355
 	meta.SetStatusCondition(&gw.Status.Conditions, metav1.Condition{
-		Type:    string(gatewayv1.GatewayConditionAccepted),
-		Status:  metav1.ConditionTrue,
-		Reason:  string(gatewayv1.GatewayReasonAccepted),
-		Message: "Gateway scheduled",
+		ObservedGeneration: gw.Generation,
+		Type:               string(gatewayv1.GatewayConditionAccepted),
+		Status:             metav1.ConditionTrue,
+		Reason:             string(gatewayv1.GatewayReasonAccepted),
+		Message:            "Gateway scheduled",
 	})
 	//meta.SetStatusCondition(&gw.Status.Conditions, metav1.Condition{
 	//	Type:   string(gatewayv1.GatewayConditionAccepted),
@@ -294,6 +302,8 @@ func (r *GatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		Services: serviceList.Items,
 
 		Client: r.Client,
+
+		WAF: r.wafForGateway(ctx, original, gwc),
 	}
 	b, err := i.Config()
 	if err != nil {
@@ -370,18 +380,20 @@ func (r *GatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	if reason, err := r.setAddressStatus(ctx, gw); err != nil {
 		log.Error(err, "Address is not ready")
 		meta.SetStatusCondition(&gw.Status.Conditions, metav1.Condition{
-			Type:    string(gatewayv1.GatewayConditionProgrammed),
-			Status:  metav1.ConditionFalse,
-			Reason:  string(reason),
-			Message: "Address is not ready",
+			ObservedGeneration: gw.Generation,
+			Type:               string(gatewayv1.GatewayConditionProgrammed),
+			Status:             metav1.ConditionFalse,
+			Reason:             string(reason),
+			Message:            "Address is not ready",
 		})
 		return r.handleReconcileErrorWithStatus(ctx, err, original, gw)
 	}
 	meta.SetStatusCondition(&gw.Status.Conditions, metav1.Condition{
-		Type:    string(gatewayv1.GatewayConditionProgrammed),
-		Status:  metav1.ConditionTrue,
-		Reason:  string(gatewayv1.GatewayReasonProgrammed),
-		Message: "Gateway has been programmed",
+		ObservedGeneration: gw.Generation,
+		Type:               string(gatewayv1.GatewayConditionProgrammed),
+		Status:             metav1.ConditionTrue,
+		Reason:             string(gatewayv1.GatewayReasonProgrammed),
+		Message:            "Gateway has been programmed",
 	})
 	if err := r.updateStatus(ctx, original, gw); err != nil {
 		return ctrl.Result{}, fmt.Errorf("failed to update Gateway status: %w", err)
@@ -803,6 +815,126 @@ func (r *GatewayReconciler) filterUDPRoutesByGateway(ctx context.Context, gw *ga
 	return filtered
 }
 
+// enqueueRequestForWAFConfig re-reconciles every Gateway whose GatewayClass
+// points at the WAFConfig that changed, so tuning the rules does not require
+// touching the Gateway.
+func (r *GatewayReconciler) enqueueRequestForWAFConfig() handler.EventHandler {
+	return handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []reconcile.Request {
+		wafConfig, ok := obj.(*apiv1alpha1.WAFConfig)
+		if !ok {
+			return nil
+		}
+
+		classes := map[string]struct{}{}
+		gatewayClassList := &gatewayv1.GatewayClassList{}
+		if err := r.Client.List(ctx, gatewayClassList); err != nil {
+			return nil
+		}
+		for _, gwc := range gatewayClassList.Items {
+			ref := gwc.Spec.ParametersRef
+			if ref == nil ||
+				string(ref.Group) != wafAPIGroup ||
+				string(ref.Kind) != wafConfigKind ||
+				string(ref.Name) != wafConfig.Name {
+				continue
+			}
+			if ref.Namespace != nil && *ref.Namespace != "" && string(*ref.Namespace) != wafConfig.Namespace {
+				continue
+			}
+			classes[gwc.Name] = struct{}{}
+		}
+		if len(classes) == 0 {
+			return nil
+		}
+
+		gatewayList := &gatewayv1.GatewayList{}
+		if err := r.Client.List(ctx, gatewayList); err != nil {
+			return nil
+		}
+		requests := make([]reconcile.Request, 0, len(gatewayList.Items))
+		for idx := range gatewayList.Items {
+			gw := &gatewayList.Items[idx]
+			if _, ok := classes[string(gw.Spec.GatewayClassName)]; !ok {
+				continue
+			}
+			requests = append(requests, reconcile.Request{
+				NamespacedName: client.ObjectKeyFromObject(gw),
+			})
+		}
+		return requests
+	})
+}
+
 func (r *GatewayReconciler) usedInGateway(obj client.Object) bool {
 	return len(getGatewaysForSecret(context.Background(), r.Client, obj)) > 0
+}
+
+// wafAnnotation forces the Coraza WAF on or off for a single Gateway, overriding
+// whatever the GatewayClass parametersRef says.
+const wafAnnotation = "gateway.caddyserver.com/waf"
+
+const (
+	// wafAPIGroup is the group that owns WAFConfig.
+	wafAPIGroup = "caddyserver.com"
+	// wafConfigKind is the kind accepted in GatewayClass.spec.parametersRef.
+	wafConfigKind = "WAFConfig"
+)
+
+// wafForGateway returns the WAF configuration for a Gateway:
+//
+//   - the `gateway.caddyserver.com/waf` annotation wins when present, so a single
+//     Gateway can opt in or out without touching the class;
+//   - otherwise GatewayClass.spec.parametersRef is resolved, when it points at a
+//     WAFConfig of ours.
+//
+// The data plane image must be built with coraza-caddy, otherwise loading the
+// generated config fails and the Caddy instance keeps the previous config.
+func (r *GatewayReconciler) wafForGateway(ctx context.Context, gw *gatewayv1.Gateway, gwc *gatewayv1.GatewayClass) *caddy.WAF {
+	if gw == nil {
+		return nil
+	}
+
+	if v, ok := gw.Annotations[wafAnnotation]; ok {
+		switch v {
+		case "false":
+			return nil
+		case "true":
+			return caddy.NewWAF()
+		}
+	}
+
+	if gwc == nil || gwc.Spec.ParametersRef == nil {
+		return nil
+	}
+
+	ref := gwc.Spec.ParametersRef
+	if string(ref.Group) != wafAPIGroup || string(ref.Kind) != wafConfigKind {
+		return nil
+	}
+
+	namespace := gw.Namespace
+	if ref.Namespace != nil && *ref.Namespace != "" {
+		namespace = string(*ref.Namespace)
+	}
+
+	wafConfig := &apiv1alpha1.WAFConfig{}
+	if err := r.Client.Get(ctx, types.NamespacedName{Namespace: namespace, Name: string(ref.Name)}, wafConfig); err != nil {
+		// A GatewayClass pointing at a missing WAFConfig is a misconfiguration,
+		// but it must not take the whole Gateway down: log it and run without
+		// the WAF so the routes keep being programmed.
+		ctrl.Log.WithName("gateway").Error(err, "Unable to get WAFConfig",
+			"namespace", namespace, "name", ref.Name,
+			"gatewayclass", gwc.Name, "gateway", gw.Name)
+		return nil
+	}
+
+	if wafConfig.Spec.Enabled != nil && !*wafConfig.Spec.Enabled {
+		return nil
+	}
+
+	return caddy.NewWAFWithOptions(caddy.WAFOptions{
+		EngineMode:      string(wafConfig.Spec.EngineMode),
+		ExtraDirectives: wafConfig.Spec.ExtraDirectives,
+		DisableCRS:      wafConfig.Spec.DisableCRS,
+	})
 }
