@@ -20,7 +20,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # The macOS runner of this fork never picks the job up: it sits in the
+        # queue for ~15 min and is cancelled without running a single step, so
+        # every pull request ends up UNSTABLE for a reason that has nothing to
+        # do with the code. The controller only ships for Linux anyway.
+        os: [ubuntu-latest, windows-latest]
         go: ["1.27.0"]
     permissions:
       contents: read
