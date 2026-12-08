@@ -1,3 +1,27 @@
+## Caddy Gateway API & Helm Chart Version v0.2.74 (12-08-2026)
+
+#### New Features
+
+#### Improvements
+
+- Updated dependency(s) through automated dependency management
+
+#### Fixes
+
+---
+
+## Caddy Gateway API & Helm Chart Version v0.2.74 (12-07-2026)
+
+#### New Features
+
+#### Improvements
+
+- Updated dependency(s) through automated dependency management
+
+#### Fixes
+
+---
+
 ## Caddy Gateway API & Helm Chart Version v0.2.73 (11-14-2026)
 
 #### New Features

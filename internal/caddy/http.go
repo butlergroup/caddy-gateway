@@ -17,6 +17,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gatewayv1alpha3 "sigs.k8s.io/gateway-api/apis/v1alpha3"
+	gatewayv1beta1 "sigs.k8s.io/gateway-api/apis/v1beta1"
 
 	gateway "github.com/butlergroup/caddy-gateway/internal"
 	caddy "github.com/butlergroup/caddy-gateway/internal/caddyv2"
@@ -321,9 +322,31 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 					// then iterate over them.
 					//
 					// Should we just use the Kubernetes client instead?
+					backendNamespace := gateway.NamespaceDerefOr(bor.Namespace, hr.Namespace)
+					backendName := bor.Name
+					// A BackendRef in another namespace is only valid with a
+					// ReferenceGrant stored in that namespace. The route reconciler
+					// reports ResolvedRefs=False, but reporting alone did not stop
+					// traffic: the Gateway still programmed the upstream, so any
+					// namespace could route to another namespace's Services.
+					if backendNamespace != hr.Namespace && !i.grantAllows(
+						gatewayv1beta1.ReferenceGrantFrom{
+							Group:     gatewayv1.Group(gatewayv1.GroupName),
+							Kind:      gatewayv1.Kind("HTTPRoute"),
+							Namespace: gatewayv1.Namespace(hr.Namespace),
+						},
+						gatewayv1beta1.ReferenceGrantTo{
+							Group: gatewayv1.Group(""),
+							Kind:  gatewayv1.Kind("Service"),
+							Name:  &backendName,
+						},
+						backendNamespace,
+					) {
+						continue
+					}
 					var service corev1.Service
 					for _, s := range i.Services {
-						if s.Namespace != gateway.NamespaceDerefOr(bor.Namespace, hr.Namespace) {
+						if s.Namespace != backendNamespace {
 							continue
 						}
 						if s.Name != string(bor.Name) {
@@ -508,15 +531,31 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 }
 
 func getHeaderReplacements(add, set []gatewayv1.HTTPHeader, remove []string) *headers.HeaderOps {
+	// Add and Set are http.Header maps: writing a zero-value struct panics with
+	// "assignment to entry in nil map" on the first header, which took the whole
+	// Gateway reconciler down and blocked every other route on the gateway.
 	ops := &headers.HeaderOps{
+		Add:    http.Header{},
+		Set:    http.Header{},
 		Delete: remove,
 	}
 	for _, h := range add {
+		// HeaderModifier "add" appends, keeping any value already present.
 		ops.Add.Add(string(h.Name), h.Value)
 	}
+	// "set" replaces existing values, but must keep every value declared for the
+	// same header name in the route, so group them first.
+	setValues := make(map[string][]string, len(set))
+	setOrder := make([]string, 0, len(set))
 	for _, h := range set {
-		// TODO: opts.Set.Add or opts.Set.Set?
-		ops.Set.Add(string(h.Name), h.Value)
+		name := string(h.Name)
+		if _, seen := setValues[name]; !seen {
+			setOrder = append(setOrder, name)
+		}
+		setValues[name] = append(setValues[name], h.Value)
+	}
+	for _, name := range setOrder {
+		ops.Set[name] = setValues[name]
 	}
 	return ops
 }
