@@ -1,0 +1,32 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: caddy-gateway
+  namespace: {{ include "caddy-gateway.namespace" . }}
+  labels:
+    {{- include "caddy-gateway.labels" . | nindent 4 }}
+rules:
+  # Weird resource used by kube-rbac-proxy to allow access to the Caddy Admin API
+  # (the Gateway data plane service lives in this namespace).
+  - apiGroups:
+      - ""
+    resources:
+      - caddy/config
+    verbs: ["create"]
+  - apiGroups:
+      - ""
+    resources:
+      - events
+    verbs: ["create", "patch"]
+  - apiGroups:
+      - coordination.k8s.io
+    resources:
+      - leases
+    verbs: ["create"]
+  - apiGroups:
+      - coordination.k8s.io
+    resources:
+      - leases
+    resourceNames:
+      - {{ .Values.leaderElection.leaseName }}
+    verbs: ["get", "patch", "update"]
