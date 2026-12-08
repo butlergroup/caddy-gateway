@@ -8,7 +8,7 @@ type: application
 version: 0.2.74
 
 # Version of the controller image pulled by default.
-appVersion: "0.2.73"
+appVersion: "0.2.74"
 icon: https://caddyserver.com/resources/images/caddy-logo.svg
 home: https://github.com/butlergroup/caddy-gateway
 sources:

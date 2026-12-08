@@ -173,8 +173,11 @@ spec:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
         - name: caddy
-          image: ghcr.io/butlergroup/caddy-gateway:caddy-2.8.4
+          image: ghcr.io/butlergroup/caddy-gateway:caddy-2.11.3
+          # the published image is stock Caddy without an ENTRYPOINT, so the
+          # binary has to be named explicitly or the kubelet execs "run"
           args:
+            - caddy
             - run
           ports:
             - name: http

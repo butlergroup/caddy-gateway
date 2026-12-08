@@ -21,7 +21,7 @@ that hosts Gateways.
 2. **cert-manager + csi-driver.** The controller reads its client certificate
    from `/var/run/secrets/tls` (`ca.crt`, `tls.crt`, `tls.key`) and exits with
    `error reading ca_path: open /var/run/secrets/tls/ca.crt: no such file or
-   directory` when the volume is missing. The referenced Issuer (default
+directory` when the volume is missing. The referenced Issuer (default
    `Issuer/caddy`) must exist **in the same namespace as the controller** —
    the CSI volume attributes cannot express an issuer namespace.
 
@@ -47,23 +47,23 @@ helm install caddy-gateway ./chart -n caddy-system --create-namespace
 
 ## Values
 
-| Key | Default | Description |
-| --- | --- | --- |
-| `replicaCount` | `1` | Controller replicas (leader election keeps a single active one). |
-| `image.registry` | `ghcr.io` | Image registry. |
-| `image.repository` | `butlergroup/caddy-gateway` | Image repository. |
-| `image.tag` | `latest` | Image tag; empty falls back to `.Chart.AppVersion`. |
-| `namespace.create` | `true` | Create the namespace (with `restricted` Pod Security labels). |
-| `namespace.name` | `caddy-system` | Namespace for the controller; defaults to the release namespace when empty. |
-| `serviceAccount.create` | `true` | Create the `caddy-gateway` ServiceAccount. |
-| `gatewayClass.create` | `true` | Create the `GatewayClass`. |
-| `gatewayClass.name` | `caddy` | GatewayClass name. |
-| `leaderElection.enabled` | `true` | Pass `--leader-elect`. |
-| `leaderElection.leaseName` | `657d83d7.caddyserver.com` | Lease name granted in the Role. |
-| `certManager.enabled` | `true` | Mount the cert-manager CSI volume at `/var/run/secrets/tls`. |
-| `certManager.issuerName` | `caddy` | Issuer used for the client certificate. |
-| `certManager.issuerKind` | `Issuer` | `Issuer` or `ClusterIssuer`. |
-| `metrics.enabled` | `true` | Create the metrics Service on port 8080. |
+| Key                        | Default                     | Description                                                                 |
+| -------------------------- | --------------------------- | --------------------------------------------------------------------------- |
+| `replicaCount`             | `1`                         | Controller replicas (leader election keeps a single active one).            |
+| `image.registry`           | `ghcr.io`                   | Image registry.                                                             |
+| `image.repository`         | `butlergroup/caddy-gateway` | Image repository.                                                           |
+| `image.tag`                | `latest`                    | Image tag; empty falls back to `.Chart.AppVersion`.                         |
+| `namespace.create`         | `true`                      | Create the namespace (with `restricted` Pod Security labels).               |
+| `namespace.name`           | `caddy-system`              | Namespace for the controller; defaults to the release namespace when empty. |
+| `serviceAccount.create`    | `true`                      | Create the `caddy-gateway` ServiceAccount.                                  |
+| `gatewayClass.create`      | `true`                      | Create the `GatewayClass`.                                                  |
+| `gatewayClass.name`        | `caddy`                     | GatewayClass name.                                                          |
+| `leaderElection.enabled`   | `true`                      | Pass `--leader-elect`.                                                      |
+| `leaderElection.leaseName` | `657d83d7.caddyserver.com`  | Lease name granted in the Role.                                             |
+| `certManager.enabled`      | `true`                      | Mount the cert-manager CSI volume at `/var/run/secrets/tls`.                |
+| `certManager.issuerName`   | `caddy`                     | Issuer used for the client certificate.                                     |
+| `certManager.issuerKind`   | `Issuer`                    | `Issuer` or `ClusterIssuer`.                                                |
+| `metrics.enabled`          | `true`                      | Create the metrics Service on port 8080.                                    |
 
 Note on image tags: the public GHCR repository carries `latest` and tags up to
 `v0.2.12`. The versioned images that match this chart's `appVersion` are
