@@ -68,6 +68,36 @@ jobs:
           go test -race -covermode atomic -coverprofile=covprofile $(go list ./... | grep -v /e2e)
 
       - name: Send coverage
+        # Parallel build: three matrix jobs share one GITHUB_RUN_ID, so without
+        # -parallel the first job to finish closes the Coveralls build and the
+        # others die with "Can't add a job to a build that is already closed"
+        # (422). The build stays open until the finish-coverage job below.
         env:
           COVERALLS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: goveralls -coverprofile=covprofile -service=github
+        run: goveralls -coverprofile=covprofile -service=github -parallel -flagname=${{ matrix.os }}
+
+  finish-coverage:
+    name: Finish coverage
+    needs: test
+    if: needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.0"
+
+      - name: Install goveralls
+        run: go install github.com/mattn/goveralls@latest
+
+      - name: Send parallel finish
+        env:
+          COVERALLS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: goveralls -service=github -parallel-finish
