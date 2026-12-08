@@ -1,0 +1,22 @@
+caddy-gateway {{ .Chart.AppVersion }} installed in namespace {{ include "caddy-gateway.namespace" . }}.
+
+This chart only installs the controller. You still need:
+
+  1. Gateway API CRDs. Use a bundle whose ReferenceGrant still serves v1beta1
+     (v1.4.x is the safest baseline) unless you are running a build with the
+     CRD-version fix:
+
+       kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.4.1/experimental-install.yaml
+
+  2. cert-manager plus the csi-driver, because the controller expects its
+     client certificate at /var/run/secrets/tls (see .Values.certManager).
+     Set certManager.enabled=false to skip the CSI volume.
+
+  3. A Caddy data plane Deployment/Service in each namespace that hosts
+     Gateways. The Gateway only reports PROGRAMMED once that Service has
+     status.loadBalancer.ingress populated.
+
+Then check:
+
+  kubectl get gatewayclass {{ .Values.gatewayClass.name }}
+  kubectl -n {{ include "caddy-gateway.namespace" . }} get pods -l app.kubernetes.io/name=caddy-gateway

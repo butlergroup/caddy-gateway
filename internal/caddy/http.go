@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/textproto"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -40,7 +41,6 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 			continue
 		}
 
-		terminal := false
 		matchers := []caddyhttp.Match{}
 		handlers := []caddyhttp.Handler{}
 
@@ -87,6 +87,12 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 			}
 
 			ruleHandlers := []caddyhttp.Handler{}
+
+			// A rule that proxies to a streaming backend (h2c gRPC or
+			// WebSocket) is never wrapped by the WAF: the Coraza middleware
+			// buffers the response, so the 101 of an upgrade never reaches the
+			// client and gRPC clients time out waiting for the trailer.
+			streaming := i.ruleUsesStreamingBackend(hr, rule)
 			for _, f := range rule.Filters {
 				var handler caddyhttp.Handler
 				switch f.Type {
@@ -123,6 +129,9 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 					}
 
 					var scheme string
+					// schemeIsPlaceholder records that no scheme was requested, so
+					// the Location keeps whatever scheme the request arrived with.
+					schemeIsPlaceholder := false
 					if v.Scheme != nil {
 						// TODO: normalize to lower-case to be sure?
 						scheme = *v.Scheme
@@ -147,13 +156,14 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 						}
 					} else {
 						// Keep the scheme the same (this is a Caddy placeholder).
-						// TODO: this can cause issues when deciding if we should
-						// add the port to the Location header.
 						scheme = "{http.request.scheme}"
+						schemeIsPlaceholder = true
 
-						// If redirect scheme is empty, the redirect port MUST be the Gateway
-						// Listener port.
-						port = int(l.Port)
+						// If redirect scheme is empty, the redirect port MUST be the
+						// Gateway Listener port, unless one was requested explicitly.
+						if port == 0 {
+							port = int(l.Port)
+						}
 					}
 
 					var hostname string
@@ -170,6 +180,18 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 
 					// Add the port to the Location header if necessary.
 					switch {
+					case v.Port != nil:
+						// An explicitly requested port always belongs in the
+						// Location header, even when it is the scheme default.
+						location.WriteByte(':')
+						location.WriteString(strconv.Itoa(port))
+					case schemeIsPlaceholder:
+						// The scheme is only known at request time, so its port is
+						// too. Writing the listener port here turned every "keep
+						// the scheme" redirect into "http://host:80", which breaks
+						// the redirect for requests that arrived over HTTPS. Let
+						// the client fall back to the well-known port of the
+						// scheme it actually used.
 					case scheme == "http" && port == 80:
 						break
 					case scheme == "https" && port == 443:
@@ -210,11 +232,13 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 							textproto.CanonicalMIMEHeaderKey("Location"): {location.String()},
 						},
 						StatusCode: caddyhttp.WeakString(strconv.Itoa(statusCode)),
+						// Close ends the handler chain here. Marking the whole
+						// ROUTE terminal (the old behaviour) also stopped every
+						// other rule of the same route: a request that matched
+						// none of the subroutes returned an empty 200 instead
+						// of falling through to the gateway's 421.
+						Close: true,
 					}
-
-					// TODO: this is what caddy does for a `redir` directive,
-					// but I'm unsure if this is how we should handle it ourselves.
-					terminal = true
 				case gatewayv1.HTTPRouteFilterURLRewrite:
 					v := f.URLRewrite
 					if v == nil {
@@ -303,6 +327,18 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 			}
 
 			if len(rule.BackendRefs) > 0 {
+				// Backends that share an equivalent transport are upstreams of
+				// the SAME reverse proxy; different transports keep separate
+				// proxies because a handler carries a single transport.
+				type backendPool struct {
+					transport *reverseproxy.HTTPTransport
+					upstreams reverseproxy.UpstreamPool
+					weights   []int
+					weighted  bool
+				}
+				var poolKeys []string
+				pools := make(map[string]*backendPool, len(rule.BackendRefs))
+
 				for _, bf := range rule.BackendRefs {
 					bor := bf.BackendObjectReference
 					if !gateway.IsService(bor) {
@@ -449,16 +485,50 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 						}
 					}
 
-					// TODO: load_balancing, weights, etc.
-					ruleHandlers = append(ruleHandlers, &reverseproxy.Handler{
-						Transport: transport,
-						Upstreams: reverseproxy.UpstreamPool{
-							{
-								Dial: net.JoinHostPort(service.Spec.ClusterIP, strconv.Itoa(int(port))),
-							},
-						},
+					// One reverse proxy per transport group, all backends in
+					// its upstream pool. Chaining one handler per backend
+					// makes the first backend answer every request and
+					// drops the Gateway API weights entirely.
+					key := backendPoolKey(bTLSPolicy.Name, sp.AppProtocol)
+					p, ok := pools[key]
+					if !ok {
+						p = &backendPool{transport: transport}
+						pools[key] = p
+						poolKeys = append(poolKeys, key)
+					}
+					weight := 1
+					if bf.Weight != nil {
+						weight = int(*bf.Weight)
+						p.weighted = true
+					}
+					p.upstreams = append(p.upstreams, &reverseproxy.Upstream{
+						Dial: net.JoinHostPort(service.Spec.ClusterIP, strconv.Itoa(int(port))),
 					})
+					p.weights = append(p.weights, weight)
 				}
+
+				for _, key := range poolKeys {
+					p := pools[key]
+					handler := &reverseproxy.Handler{
+						Transport: p.transport,
+						Upstreams: p.upstreams,
+					}
+					if p.weighted {
+						handler.LoadBalancing = &reverseproxy.LoadBalancing{
+							SelectionPolicy: weightedRoundRobinPolicy{
+								Policy:  "weighted_round_robin",
+								Weights: p.weights,
+							},
+						}
+					}
+					ruleHandlers = append(ruleHandlers, handler)
+				}
+			}
+
+			// The WAF goes first in the chain so Coraza sees the request before
+			// any rewrite, header or proxy handler touches it.
+			if i.WAF != nil && !streaming {
+				ruleHandlers = append([]caddyhttp.Handler{i.WAF}, ruleHandlers...)
 			}
 
 			if !matcher.IsEmpty() {
@@ -485,9 +555,16 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 		routes = append(routes, caddyhttp.Route{
 			MatcherSets: matchers,
 			Handlers:    handlers,
-			Terminal:    terminal,
 		})
 	}
+
+	// Gateway API precedence is "most specific match wins", regardless of the
+	// order the rules were declared in. Caddy evaluates routes in order and
+	// stops at the first match, so a catch-all route emitted before a route
+	// with a path or header match swallows it. Sort before programming.
+	sort.SliceStable(routes, func(a, b int) bool {
+		return routeSpecificity(routes[a]) > routeSpecificity(routes[b])
+	})
 
 	s.Routes = append(s.Routes, routes...)
 
@@ -530,6 +607,92 @@ func (i *Input) getHTTPServer(s *caddyhttp.Server, l gatewayv1.Listener) (*caddy
 	return s, nil
 }
 
+// routeSpecificity scores a generated route so the caller can order them the
+// way the Gateway API defines precedence instead of the order the Kubernetes
+// objects happened to be listed in. Higher wins; exact matches beat prefix
+// matches, longer prefixes beat shorter ones, and any match condition beats a
+// bare hostname match.
+//
+// The score has to look inside subroutes: a rule with a path or header match
+// is emitted as a subroute handler, so the outer route only carries the
+// hostname match and would otherwise tie with a catch-all route of the same
+// hostname.
+func routeSpecificity(r caddyhttp.Route) int {
+	best := matchSetSpecificity(r.MatcherSets)
+	for _, h := range r.Handlers {
+		if sub, ok := h.(*caddyhttp.Subroute); ok {
+			for _, sr := range sub.Routes {
+				if s := routeSpecificity(sr); s > best {
+					best = s
+				}
+			}
+		}
+	}
+	return best
+}
+
+// matchSetSpecificity scores the matchers of a single route.
+func matchSetSpecificity(sets []caddyhttp.Match) int {
+	best := 0
+	for _, m := range sets {
+		score := 0
+		if len(m.Path) > 0 {
+			p := m.Path[0]
+			if strings.HasSuffix(p, "*") {
+				// PathPrefix.
+				score += 1000 + len(p)
+			} else {
+				// Exact.
+				score += 10000 + len(p)
+			}
+		}
+		if m.PathRE != nil {
+			score += 9000
+		}
+		if len(m.Header) > 0 || len(m.HeaderRE) > 0 {
+			score += 500
+		}
+		if len(m.Query) > 0 {
+			score += 300
+		}
+		if len(m.Method) > 0 {
+			score += 200
+		}
+		if len(m.Host) > 0 {
+			score += 10
+		}
+		if score > best {
+			best = score
+		}
+	}
+	return best
+}
+
+// backendPoolKey groups backend references that can share one reverse proxy.
+// A handler carries a single transport, so backends with a different
+// BackendTLSPolicy or appProtocol need their own proxy.
+func backendPoolKey(tlsPolicyName string, appProtocol *string) string {
+	switch {
+	case tlsPolicyName != "":
+		return "tls:" + tlsPolicyName
+	case appProtocol != nil:
+		return "app:" + *appProtocol
+	default:
+		return "http"
+	}
+}
+
+// weightedRoundRobinPolicy is the Caddy module name for weighted round-robin
+// selection. LoadBalancing.SelectionPolicy is untyped in the config struct, so
+// the policy has to be encoded by hand.
+type weightedRoundRobinPolicy struct {
+	Policy string `json:"policy"`
+
+	// Weights are per upstream, in the same order as the upstream pool:
+	// Caddy's reverse_proxy upstream has no weight field of its own.
+	Weights []int `json:"weights"`
+}
+
 func getHeaderReplacements(add, set []gatewayv1.HTTPHeader, remove []string) *headers.HeaderOps {
 	// Add and Set are http.Header maps: writing a zero-value struct panics with
 	// "assignment to entry in nil map" on the first header, which took the whole
@@ -558,4 +721,34 @@ func getHeaderReplacements(add, set []gatewayv1.HTTPHeader, remove []string) *he
 		ops.Set[name] = setValues[name]
 	}
 	return ops
+}
+
+// ruleUsesStreamingBackend reports whether any backend of the rule declares a
+// streaming protocol (WebSocket or cleartext gRPC) through appProtocol. Those
+// rules must not be wrapped by the WAF.
+func (i *Input) ruleUsesStreamingBackend(hr gatewayv1.HTTPRoute, rule gatewayv1.HTTPRouteRule) bool {
+	for _, bf := range rule.BackendRefs {
+		if bf.Kind != nil && string(*bf.Kind) != "Service" {
+			continue
+		}
+		namespace := string(gateway.NamespaceDerefOr(bf.Namespace, hr.Namespace))
+		for _, svc := range i.Services {
+			if svc.Namespace != namespace || svc.Name != string(bf.Name) {
+				continue
+			}
+			for _, port := range svc.Spec.Ports {
+				if bf.Port != nil && port.Port != int32(*bf.Port) {
+					continue
+				}
+				if port.AppProtocol == nil {
+					continue
+				}
+				switch *port.AppProtocol {
+				case "kubernetes.io/ws", "kubernetes.io/h2c":
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

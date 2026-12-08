@@ -1,0 +1,81 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.17.2
+  name: wafconfigs.caddyserver.com
+spec:
+  group: caddyserver.com
+  names:
+    kind: WAFConfig
+    listKind: WAFConfigList
+    plural: wafconfigs
+    shortNames:
+      - wafc
+    singular: wafconfig
+  scope: Namespaced
+  versions:
+    - additionalPrinterColumns:
+        - jsonPath: .spec.enabled
+          name: Enabled
+          type: boolean
+        - jsonPath: .spec.engineMode
+          name: Engine
+          type: string
+      name: v1alpha1
+      schema:
+        openAPIV3Schema:
+          description: WAFConfig selects how the Coraza WAF runs on the data plane.
+          properties:
+            apiVersion:
+              description: |-
+                APIVersion defines the versioned schema of this representation of an object.
+                Servers should convert recognized schemas to the latest internal value, and
+                may reject unrecognized values.
+                More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+              type: string
+            kind:
+              description: |-
+                Kind is a string value representing the REST resource this object represents.
+                Servers may infer this from the endpoint the client submits requests to.
+                Cannot be updated.
+                In CamelCase.
+                More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+              type: string
+            metadata:
+              type: object
+            spec:
+              description: |-
+                WAFConfigSpec configures the Coraza WAF applied to every HTTP route of the
+                Gateways that select it through the GatewayClass parametersRef.
+              properties:
+                disableCRS:
+                  description: |-
+                    DisableCRS loads only the recommended Coraza configuration and the
+                    extra directives, without the OWASP Core Rule Set.
+                  type: boolean
+                enabled:
+                  default: true
+                  description: |-
+                    Enabled turns the WAF on. Kept as a pointer so that `enabled: false` is
+                    distinguishable from the field being absent.
+                  type: boolean
+                engineMode:
+                  default: "On"
+                  description: EngineMode is the ModSecurity engine mode.
+                  enum:
+                    - "On"
+                    - DetectionOnly
+                    - "Off"
+                  type: string
+                extraDirectives:
+                  description: |-
+                    ExtraDirectives is appended after the OWASP Core Rule Set, in the same
+                    SecLang config, so it can add rules or override existing ones by id
+                    (for example: `SecRuleRemoveById 942100`).
+                  type: string
+              type: object
+          type: object
+      served: true
+      storage: true
+      subresources: {}
