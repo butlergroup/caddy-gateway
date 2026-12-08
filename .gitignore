@@ -53,3 +53,6 @@ dist
 
 # Kubernetes Generated files - skip generated files, except for vendored files
 !vendor/**/zz_generated.*
+
+# Ignore generated credentials from google-github-actions/auth
+gha-creds-*.json
