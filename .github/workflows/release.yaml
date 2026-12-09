@@ -108,6 +108,11 @@ jobs:
             --username AWS \
             --password-stdin \
             ${{ secrets.ECR_REGISTRY }}
+      # https://github.com/sigstore/cosign-installer
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab #v4.1.4
+      - name: Check install!
+        run: cosign version
       # Install Notation CLI with the default version "1.0.0"
       - name: setup notation
         uses: notaryproject/notation-action/setup@b6fee73110795d6793253c673bd723f12bcf9bbb # v1.2.2
@@ -147,6 +152,21 @@ jobs:
           echo 'hashes='"$(base64 -w0 < "$checksum_file")" >> "$GITHUB_OUTPUT"
           tag_name="$(echo "$METADATA" | jq -r '.tag')"
           echo 'tag_name='"$tag_name" >> "$GITHUB_OUTPUT"
+      - name: Get GoReleaser digest and sign GHCR image
+        run: |
+          echo "==== dist/digests.txt ===="
+          cat dist/digests.txt
+          DIGEST_RAW=$(grep "ghcr.io" dist/digests.txt | head -n1 | awk '{print $1}')
+          if [ -z "$DIGEST_RAW" ]; then
+            echo "ERROR: Digest not found!"
+            exit 1
+          fi
+          DIGEST="sha256:${DIGEST_RAW}"
+          GHCR_IMAGE="ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}"
+          echo "Using digest: $DIGEST"
+          echo "target_artifact_reference=containerbutler.azurecr.io/${{ env.ACR_REPO_NAME }}@$DIGEST" >> "$GITHUB_ENV"
+          echo "Signing GHCR image: ${GHCR_IMAGE}@${DIGEST}"
+          cosign sign --yes ${GHCR_IMAGE}@${DIGEST}
       - name: GHCR retention policy
         uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
         with:
@@ -174,12 +194,14 @@ jobs:
           signature_format: cose
           plugin_config: |-
             self_signed=true
+            credential_type=azurecli
           # If you are using self-signed certificate from AKV, then the `plugin_config` should be:
           # plugin_config: |-
           #   self_signed=true
           # ca_certs=.github/cert-bundle/cert-bundle.crt
           force_referrers_tag: "true"
       - name: Remove runner IP from Key Vault
+        if: always() && steps.ip.outputs.ip != ''
         run: |
           az keyvault network-rule remove \
             --name computerbutler-keyvault \
