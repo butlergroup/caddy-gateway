@@ -4,6 +4,61 @@ These examples rely on both [`cert-manager`](https://cert-manager.io/docs/instal
 [`cert-manager-csi-driver`](https://cert-manager.io/docs/usage/csi-driver/installation/). Please
 ensure both are installed before proceeding.
 
+## Prerequisites
+
+### Gateway API CRDs
+
+The controller inspects the installed Gateway API CRDs at startup and refuses to run when a required
+kind is missing. Install the CRDs **before** the operator:
+
+```bash
+kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.4.1/experimental-install.yaml
+```
+
+`v1.4.x` is the safe baseline today. Starting with Gateway API `v1.5.0`,
+`ReferenceGrant` is served as `v1` before `v1beta1`, and builds of the controller that predate the
+served-version fix exit with:
+
+```
+missing crd: gateway.networking.k8s.io/v1beta1 ReferenceGrant
+```
+
+If you are on a newer bundle and see that message, either drop to `v1.4.1` or run a controller build
+that checks every served version of each CRD.
+
+Do not mix bundle versions: the controller compares the
+`gateway.networking.k8s.io/bundle-version` annotation across all CRDs and aborts with
+"Multiple Gateway API versions are installed" when they disagree.
+
+### A load balancer for the data plane
+
+The `Gateway` only reports `PROGRAMMED=True` once the Caddy `Service` has
+`status.loadBalancer.ingress` populated — the controller takes the Gateway address from there. On a
+cluster without a load balancer implementation (`k3s` with `--disable servicelb`, bare metal, `kind`)
+the Gateway stays at:
+
+```
+status:
+  conditions:
+    - type: Programmed
+      status: "False"
+      reason: AddressNotAssigned
+      message: Address is not ready
+```
+
+Install a load balancer controller (MetalLB, kube-vip, the k3s service LB), or point the Caddy
+Service at a known address by giving it `type: LoadBalancer` and filling in the status yourself. Note
+that the API server rejects a `status.loadBalancer.ingress` patch on a `NodePort` Service:
+
+```
+The Service "caddy" is invalid: status.loadBalancer.ingress: Forbidden: may only be used when spec.type is 'LoadBalancer'
+```
+
+### RBAC
+
+`operator.yaml` needs `list`/`watch` on `customresourcedefinitions` (used by the startup CRD check)
+and on `discovery.k8s.io/endpointslices`. Both rules are included in the manifest in this directory.
+
 In the future, more examples and options for handling the issuance and verification of mTLS
 certificates between the Gateway and Caddy will be provided.
 
