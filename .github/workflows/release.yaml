@@ -60,12 +60,16 @@ jobs:
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Install syft
         uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-      - name: Install ko
-        uses: ko-build/setup-ko@61b4d1d396f5b2e7d6bb6fefdce3dc38d1a13445 # v0.10
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm,arm64,s390x,ppc64le,riscv64
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Login to DockerHub
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -128,6 +132,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}
           COSIGN_EXPERIMENTAL: 1
+          KO_DOCKER_REPO: ""
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
@@ -152,7 +157,7 @@ jobs:
           echo 'hashes='"$(base64 -w0 < "$checksum_file")" >> "$GITHUB_OUTPUT"
           tag_name="$(echo "$METADATA" | jq -r '.tag')"
           echo 'tag_name='"$tag_name" >> "$GITHUB_OUTPUT"
-      - name: Get GoReleaser digest and sign GHCR image
+      - name: Get GoReleaser digest and sign GHCR, DockerHub, GAR, & ECR images
         run: |
           echo "==== dist/digests.txt ===="
           cat dist/digests.txt
@@ -163,10 +168,16 @@ jobs:
           fi
           DIGEST="sha256:${DIGEST_RAW}"
           GHCR_IMAGE="ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}"
+          DOCKERHUB_IMAGE="docker.io/${{ github.repository_owner }}/${{ github.event.repository.name }}"
+          GAR_IMAGE="us-docker.pkg.dev/containerbutler/caddy-gateway/${{ github.event.repository.name }}"
           echo "Using digest: $DIGEST"
           echo "target_artifact_reference=containerbutler.azurecr.io/${{ env.ACR_REPO_NAME }}@$DIGEST" >> "$GITHUB_ENV"
           echo "Signing GHCR image: ${GHCR_IMAGE}@${DIGEST}"
-          cosign sign --yes "${GHCR_IMAGE}@${DIGEST}"
+          cosign sign --yes ${GHCR_IMAGE}@${DIGEST}
+          echo "Signing DockerHub image: ${DOCKERHUB_IMAGE}@${DIGEST}"
+          cosign sign --yes ${DOCKERHUB_IMAGE}@${DIGEST}
+          echo "Signing GAR image: ${GAR_IMAGE}@${DIGEST}"
+          cosign sign --yes ${GAR_IMAGE}@${DIGEST}
       - name: GHCR retention policy
         uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
         with:
