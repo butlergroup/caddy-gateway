@@ -5,10 +5,10 @@ type: application
 
 # Chart version. Must be valid SemVer — the previous value carried a leading "v"
 # and Helm refused to treat the chart as valid SemVer.
-version: v0.2.83
+version: v0.2.84
 
 # Version of the controller image pulled by default.
-appVersion: "v0.2.83"
+appVersion: "v0.2.84"
 icon: https://caddyserver.com/resources/images/caddy-logo.svg
 home: https://github.com/butlergroup/caddy-gateway
 sources:

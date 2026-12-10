@@ -1,3 +1,38 @@
+## Caddy Gateway API & Helm Chart Version v0.2.84 (12-10-2026)
+
+#### New Features
+
+#### Improvements
+
+- Updated github.com/emicklei/go-restful/v3 from v3.13.0 to v3.14.0 through automated dependency management
+- Updated github.com/go-openapi/swag from v0.27.1 to v0.29.3 through automated dependency management
+- Updated github.com/go-openapi/swag/cmdutils from v0.27.1 to v0.29.3 through automated dependency management
+- Updated github.com/go-openapi/swag/fileutils from v0.27.1 to v0.29.3 through automated dependency management
+- Updated github.com/go-openapi/swag/loading from v0.27.1 to v0.29.3 through automated dependency management
+- Updated github.com/go-openapi/swag/mangling from v0.27.1 to v0.29.3 through automated dependency management
+- Updated github.com/go-openapi/swag/netutils from v0.27.1 to v0.29.3 through automated dependency management
+- Updated github.com/go-openapi/swag/stringutils from v0.27.1 to v0.29.3 through automated dependency management
+- Updated github.com/go-openapi/swag/yamlutils from v0.27.1 to v0.29.3 through automated dependency management
+- Updated github.com/google/gnostic-models from v0.7.2 to v0.7.3 through automated dependency management
+- Updated github.com/matthewpi/certwatcher from v1.4.0 to v1.4.1 through automated dependency management
+- Updated golang.org/x/crypto from v0.60.0 to v0.61.0 through automated dependency management
+- Updated golang.org/x/mod from v0.43.0 to v0.44.0 through automated dependency management
+- Updated golang.org/x/net from v0.63.0 to v0.65.0 through automated dependency management
+- Updated golang.org/x/sys from v0.50.0 to v0.51.0 through automated dependency management
+- Updated golang.org/x/term from v0.48.0 to v0.49.0 through automated dependency management
+- Updated golang.org/x/text from v0.44.0 to v0.45.0 through automated dependency management
+- Updated golang.org/x/tools from v0.53.0 to v0.54.0 through automated dependency management
+- Updated k8s.io/api from v0.37.3 to v0.37.4 through automated dependency management
+- Updated k8s.io/apiextensions-apiserver from v0.37.3 to v0.37.4 through automated dependency management
+- Updated k8s.io/apimachinery from v0.37.3 to v0.37.4 through automated dependency management
+- Updated k8s.io/client-go from v0.37.3 to v0.37.4 through automated dependency management
+- Updated k8s.io/utils from v0.0.0-20261203222508-229abab9d2c4 to v0.0.0-20261209134722-0fdc4ec4e9cd through automated dependency management
+- chore: Update go.mod dependencies
+
+#### Fixes
+
+---
+
 ## Caddy Gateway API & Helm Chart Version v0.2.83 (12-10-2026)
 
 #### New Features
