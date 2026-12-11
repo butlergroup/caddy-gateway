@@ -1,3 +1,16 @@
+## Caddy Gateway API & Helm Chart Version v0.2.85 (12-11-2026)
+
+#### New Features
+
+#### Improvements
+
+- Updated github.com/google/pprof from v0.0.0-20261207092506-5fc685c84086 to v0.0.0-20261211003111-86669d442c0a through automated dependency management
+- chore: Update go.mod dependencies
+
+#### Fixes
+
+---
+
 ## Caddy Gateway API & Helm Chart Version v0.2.84 (12-10-2026)
 
 #### New Features
