@@ -1,3 +1,31 @@
+## Caddy Gateway API & Helm Chart Version v0.2.87 (12-14-2026)
+
+#### New Features
+
+#### Improvements
+
+- Added github.com/go-openapi/core/json at v0.0.3 through automated dependency management
+- Added github.com/go-openapi/go-yaml at v0.0.5 through automated dependency management
+- Updated github.com/go-openapi/swag from v0.29.3 to v0.30.0 through automated dependency management
+- Updated github.com/go-openapi/swag/cmdutils from v0.29.3 to v0.30.0 through automated dependency management
+- Updated github.com/go-openapi/swag/conv from v0.29.3 to v0.30.0 through automated dependency management
+- Updated github.com/go-openapi/swag/fileutils from v0.29.3 to v0.30.0 through automated dependency management
+- Updated github.com/go-openapi/swag/jsonutils from v0.29.3 to v0.30.0 through automated dependency management
+- Updated github.com/go-openapi/swag/loading from v0.29.3 to v0.30.0 through automated dependency management
+- Updated github.com/go-openapi/swag/mangling from v0.29.3 to v0.30.0 through automated dependency management
+- Updated github.com/go-openapi/swag/netutils from v0.29.3 to v0.30.0 through automated dependency management
+- Updated github.com/go-openapi/swag/pools from v0.29.3 to v0.30.0 through automated dependency management
+- Updated github.com/go-openapi/swag/stringutils from v0.29.3 to v0.30.0 through automated dependency management
+- Updated github.com/go-openapi/swag/typeutils from v0.29.3 to v0.30.0 through automated dependency management
+- Updated github.com/go-openapi/swag/yamlutils from v0.29.3 to v0.30.0 through automated dependency management
+- Updated github.com/google/pprof from v0.0.0-20261211224611-a146631e369a to v0.0.0-20261213200306-ca7c90aa472b through automated dependency management
+- Updated github.com/onsi/ginkgo/v2 from v2.36.0 to v2.37.0 through automated dependency management
+- chore: Update go.mod dependencies
+
+#### Fixes
+
+---
+
 ## Caddy Gateway API & Helm Chart Version v0.2.86 (12-12-2026)
 
 #### New Features
