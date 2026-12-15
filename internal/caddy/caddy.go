@@ -52,6 +52,10 @@ type Input struct {
 	Grants             []gatewayv1beta1.ReferenceGrant
 	BackendTLSPolicies []gatewayv1alpha3.BackendTLSPolicy
 
+	// WAF, when set, is prepended to every HTTP route so the Coraza module
+	// inspects the request before any proxy or rewrite handler runs.
+	WAF *WAF
+
 	Services []corev1.Service
 
 	Client client.Client

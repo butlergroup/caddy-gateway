@@ -107,17 +107,19 @@ func (r *GatewayClassReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	//}
 
 	meta.SetStatusCondition(&gwc.Status.Conditions, metav1.Condition{
-		Type:    string(gatewayv1.GatewayClassConditionStatusAccepted),
-		Status:  metav1.ConditionTrue,
-		Reason:  string(gatewayv1.GatewayClassReasonAccepted), // gatewayv1.GatewayClassReasonInvalidParameters
-		Message: "",
+		ObservedGeneration: gwc.Generation,
+		Type:               string(gatewayv1.GatewayClassConditionStatusAccepted),
+		Status:             metav1.ConditionTrue,
+		Reason:             string(gatewayv1.GatewayClassReasonAccepted), // gatewayv1.GatewayClassReasonInvalidParameters
+		Message:            "",
 	})
 
 	meta.SetStatusCondition(&gwc.Status.Conditions, metav1.Condition{
-		Type:    string(gatewayv1.GatewayClassConditionStatusSupportedVersion),
-		Status:  metav1.ConditionTrue,
-		Reason:  string(gatewayv1.GatewayClassReasonSupportedVersion), // gatewayv1.GatewayClassReasonUnsupportedVersion
-		Message: "Gateway API CRD bundle version " + r.Info.BundleVersion + " is supported.",
+		ObservedGeneration: gwc.Generation,
+		Type:               string(gatewayv1.GatewayClassConditionStatusSupportedVersion),
+		Status:             metav1.ConditionTrue,
+		Reason:             string(gatewayv1.GatewayClassReasonSupportedVersion), // gatewayv1.GatewayClassReasonUnsupportedVersion
+		Message:            "Gateway API CRD bundle version " + r.Info.BundleVersion + " is supported.",
 	})
 
 	supportedFeatures := []gatewayv1.SupportedFeature{
