@@ -8,10 +8,10 @@ require (
 	github.com/matthewpi/certwatcher v1.4.1
 	github.com/onsi/ginkgo/v2 v2.38.0
 	github.com/onsi/gomega v1.45.0
-	k8s.io/api v0.37.4
-	k8s.io/apiextensions-apiserver v0.37.4
-	k8s.io/apimachinery v0.37.4
-	k8s.io/client-go v0.37.4
+	k8s.io/api v0.38.0-alpha.0
+	k8s.io/apiextensions-apiserver v0.38.0-alpha.0
+	k8s.io/apimachinery v0.38.0-alpha.0
+	k8s.io/client-go v0.38.0-alpha.0
 	sigs.k8s.io/controller-runtime v0.25.3
 	sigs.k8s.io/gateway-api v1.7.0
 )
