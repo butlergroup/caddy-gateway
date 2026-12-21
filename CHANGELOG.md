@@ -1,3 +1,16 @@
+## Caddy Gateway API & Helm Chart Version v0.2.93 (12-21-2026)
+
+#### New Features
+
+#### Improvements
+
+- Updated github.com/go-openapi/go-yaml from v0.0.7 to v0.0.8 through automated dependency management
+- chore: Update go.mod dependencies
+
+#### Fixes
+
+---
+
 ## Caddy Gateway API & Helm Chart Version v0.2.92 (12-20-2026)
 
 #### New Features
