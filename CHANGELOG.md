@@ -1,3 +1,18 @@
+## Caddy Gateway API & Helm Chart Version v0.2.96 (12-24-2026)
+
+#### New Features
+
+#### Improvements
+
+- Updated github.com/onsi/ginkgo/v2 from v2.40.1 to v2.40.2 through automated dependency management
+- Updated github.com/pandatix/go-abnf from v0.5.5 to v0.6.0 through automated dependency management
+- Updated github.com/prometheus/common from v0.74.0 to v0.75.0 through automated dependency management
+- chore: Update go.mod dependencies
+
+#### Fixes
+
+---
+
 ## Caddy Gateway API & Helm Chart Version v0.2.95 (12-23-2026)
 
 #### New Features
