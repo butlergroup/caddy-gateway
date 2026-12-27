@@ -6,7 +6,7 @@ require (
 	github.com/go-logr/logr v1.4.4
 	github.com/google/go-cmp v0.7.0
 	github.com/matthewpi/certwatcher v1.4.1
-	github.com/onsi/ginkgo/v2 v2.40.2
+	github.com/onsi/ginkgo/v2 v2.40.3
 	github.com/onsi/gomega v1.47.2
 	k8s.io/api v0.38.0-alpha.0
 	k8s.io/apiextensions-apiserver v0.38.0-alpha.0
