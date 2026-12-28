@@ -1,3 +1,18 @@
+## Caddy Gateway API & Helm Chart Version v0.2.99 (12-28-2026)
+
+#### New Features
+
+#### Improvements
+
+- Updated github.com/go-openapi/jsonreference from v1.0.4 to v1.0.5 through automated dependency management
+- Updated github.com/onsi/ginkgo/v2 from v2.40.4 to v2.41.0 through automated dependency management
+- Updated github.com/onsi/gomega from v1.47.2 to v1.47.6 through automated dependency management
+- chore: Update go.mod dependencies
+
+#### Fixes
+
+---
+
 ## Caddy Gateway API & Helm Chart Version v0.2.98 (12-27-2026)
 
 #### New Features
